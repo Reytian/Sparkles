@@ -11,6 +11,7 @@ SERVER           := $(BUILD_DIR)/sparkles_server
 TEST_BIN         := $(BUILD_DIR)/test_engine_parity
 SERVING_TEST_BIN := $(BUILD_DIR)/test_serving_engine
 VISION_TEST_BIN  := $(BUILD_DIR)/test_qwen4_vision
+IMAGE_TEST_BIN   := $(BUILD_DIR)/test_sparkles_image
 CXX              := g++
 CXXFLAGS         := -O3 -std=c++17 -Wall -Wextra -Wno-unused-parameter -pthread -Isrc
 
@@ -48,11 +49,26 @@ SERVING_HEADERS := \
 CORE_OBJS    := $(CORE_BUILD)/sparkles_registry.o
 SERVING_OBJS := $(BUILD_DIR)/sparkles_scheduler.o $(CORE_OBJS)
 
-.PHONY: all server serve clean test test-serving test-opencode-stress test-opencode-stress-quick test-opencode-stress-rex test-opencode-stress-quick-rex test-opencode-stress-selftest rex-showcase
+.PHONY: all server serve clean test test-serving test-cpu test-vectors test-vectors-qwen4 test-vectors-inkling2 test-quality-smoke test-quality-hard test-inkling2 test-vision test-opencode-stress test-opencode-stress-quick test-opencode-stress-rex test-opencode-stress-quick-rex test-opencode-stress-selftest rex-showcase
 
-CANONICAL_MODEL ?= models/qwen4_recipe_b_plus_h2.q4gb10
+CANONICAL_MODEL  ?= models/qwen4_recipe_b_plus_h2.q4gb10
+INKLING2_MODEL   ?= models/Inkling-2-Mini
+PYTHON           ?= python3
+ARCH             ?= qwen4
+MODEL            ?=
+BASE_URL         ?= http://127.0.0.1:8000
+VECTOR_ARGS      ?=
+EVAL_ARGS        ?=
 
-all: $(ENGINE) $(SERVER)
+ALL_TARGETS := $(SERVER)
+ifeq ($(ENABLE_QWEN4),1)
+ALL_TARGETS += $(ENGINE)
+endif
+ifeq ($(ENABLE_INKLING2),1)
+ALL_TARGETS += $(INK2_ENGINE)
+endif
+
+all: $(ALL_TARGETS)
 
 server: $(SERVER)
 
@@ -96,6 +112,9 @@ $(BUILD_DIR)/test_qwen4_vision.o: tests/test_qwen4_vision.cu $(QWEN4_HOST_HEADER
 $(VISION_TEST_BIN): $(BUILD_DIR)/test_qwen4_vision.o $(QWEN4_ENGINE_OBJS) $(QWEN4_TOKENIZER_OBJS)
 	$(NVCC) $(ARCH_FLAG) $^ -o $@ $(LDFLAGS)
 
+$(IMAGE_TEST_BIN): tests/test_sparkles_image.cpp src/core/sparkles_image.h $(CORE_HEADERS) Makefile | $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $< -o $@
+
 $(BUILD_DIR)/quant_helper: tools/quant_helper.cu src/models/qwen4/q4gb10_format.h Makefile | $(BUILD_DIR)
 	$(NVCC) $(NVCCFLAGS) $< -o $@ $(LDFLAGS)
 
@@ -104,6 +123,40 @@ test: $(TEST_BIN) $(ENGINE)
 
 test-serving: $(SERVING_TEST_BIN)
 	./$(SERVING_TEST_BIN)
+
+test-cpu: $(IMAGE_TEST_BIN) test-opencode-stress-selftest
+	./$(IMAGE_TEST_BIN)
+	$(PYTHON) tools/test_rex_board.py
+	PYTHONPATH=. $(PYTHON) tools/svec_lab/test_svec_lab.py
+	$(PYTHON) tools/eval_suite.py --self-test
+	$(PYTHON) tests/test_logprob_vectors.py --self-test
+
+test-vectors:
+	$(PYTHON) tests/test_logprob_vectors.py --verify --arch $(ARCH) $(if $(MODEL),--model $(MODEL)) $(VECTOR_ARGS)
+
+test-vectors-qwen4:
+	$(PYTHON) tests/test_logprob_vectors.py --verify --arch qwen4 $(if $(MODEL),--model $(MODEL)) $(VECTOR_ARGS)
+
+test-vectors-inkling2:
+	$(PYTHON) tests/test_logprob_vectors.py --verify --arch inkling2 $(if $(MODEL),--model $(MODEL)) $(VECTOR_ARGS)
+
+test-quality-smoke:
+	$(PYTHON) tools/eval_suite.py --suite hard-smoke --base-url $(BASE_URL) --arch $(ARCH) $(EVAL_ARGS)
+
+test-quality-hard:
+	$(PYTHON) tools/eval_suite.py --suite hard --base-url $(BASE_URL) --arch $(ARCH) $(EVAL_ARGS)
+
+test-inkling2: $(SERVER) $(BUILD_DIR)/test_dspark_parity
+	./$(BUILD_DIR)/test_dspark_parity
+	$(PYTHON) tests/test_inkling2_serving.py --server $(SERVER) --model $(INKLING2_MODEL)
+	$(PYTHON) tests/test_inkling2_vision_e2e.py --server-bin $(SERVER) --model $(INKLING2_MODEL)
+
+test-vision: $(SERVER)
+ifeq ($(ARCH),inkling2)
+	$(PYTHON) tests/test_inkling2_vision_e2e.py --server-bin $(SERVER) --model $(INKLING2_MODEL)
+else
+	$(PYTHON) tests/test_vision_server_e2e.py
+endif
 
 SKILL_DIR       := .agents/skills/verify-sparkles-serving/scripts
 STRESS_TIERS    ?= burst,128k,256k,1m
