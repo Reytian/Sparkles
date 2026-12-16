@@ -63,7 +63,7 @@ A release requires 0 errors, 0 leaked bytes, and 0 shared-memory race hazards.
 
 ## Tier 3: Compact offline logprob vectors
 
-Compact reference vectors live under `tests/test-vectors/<model>/`. They lock down next-token log-probability distributions across short, boundary, and multi-domain prompts without loading a 100 GB PyTorch reference model during routine QA.
+Compact reference fixtures live under `tests/test-vectors/<model>/local-golden.vec.json`. Each fixture locks top-20 next-token log-probability distributions across four prompts (factual prose, Python code, short math, and JSON output) without loading a 100 GB PyTorch reference model during routine QA.
 
 Verify one or both architectures:
 
@@ -74,25 +74,32 @@ make test-vectors-inkling2
 make test-vectors ARCH=qwen4 MODEL=models/qwen4_recipe_b_plus_h2.q4gb10
 ```
 
-Every vector check verifies exact top-1 agreement and bounded log-probability drift against the locked reference snapshot.
+`make test-vectors-qwen4` verifies `build/qwen4_engine` with `--ple-fp8-file models/qwen4_ple_fp8.bin --kv-nvfp4 --indexer-fp8 --gdn-state-bf16` against `tests/test-vectors/qwen4/local-golden.vec.json`. `make test-vectors-inkling2` verifies `build/inkling2_engine` with `--dense-int8 --kv-fp8` against `tests/test-vectors/inkling2/local-golden.vec.json`. Both fixtures pass `4/4` prompts with `0.00000` chosen and top-20 logprob diff and `0.00000` KL on GB10.
 
 ## Tier 4: Curated hard capability evaluation
 
-Run the curated hard suite against a live `build/sparkles_server` process to catch subtle numerical, template, or sampler regressions that pass short token parity checks.
+Run the curated hard suite against a live `build/sparkles_server` process to catch numerical, template, or sampler regressions that pass short token parity checks.
 
 Fast pre-merge smoke gate:
 
 ```bash
-make test-quality-smoke BASE_URL=http://127.0.0.1:8080 ARCH=qwen4
-make test-quality-smoke BASE_URL=http://127.0.0.1:8080 ARCH=inkling2
+make test-quality-smoke BASE_URL=http://127.0.0.1:8000 ARCH=qwen4
+make test-quality-smoke BASE_URL=http://127.0.0.1:8000 ARCH=inkling2
 ```
 
 Full curated hard gate before tagging a release:
 
 ```bash
-make test-quality-hard BASE_URL=http://127.0.0.1:8080 ARCH=qwen4
-make test-quality-hard BASE_URL=http://127.0.0.1:8080 ARCH=inkling2
+make test-quality-hard BASE_URL=http://127.0.0.1:8000 ARCH=qwen4
+make test-quality-hard BASE_URL=http://127.0.0.1:8000 ARCH=inkling2
 ```
+
+Locked GB10 `hard-smoke` baselines (`12` items, greedy `temperature = 0.0`, `--retry-incomplete`):
+
+| Model and baseline file | `mmlu_pro` | `olympiad_math` | `livebench_reasoning` | `code_security` | Pooled | Throughput |
+|---|---:|---:|---:|---:|---:|---:|
+| Qwen4-35B-A3B `v1.8.0` (`bench/baselines/qwen4_v1_8_0_hard_smoke.json`) | `3/3` | `2/3` | `3/3` | `3/3` | `11/12` (`91.67%`) | `257.3 agg tok/s` |
+| Inkling-2-Mini Sprint 10C (`bench/baselines/inkling2_sprint10c_hard_smoke.json`) | `3/3` | `2/3` | `3/3` | `3/3` | `11/12` (`91.67%`) | `70.6 agg tok/s` |
 
 For full 4-benchmark paired comparisons against the locked baselines in `bench/baselines/`, run `tools/eval_suite.py` with `--compare-baseline` and `--rex` for live Rex telemetry.
 
@@ -127,7 +134,7 @@ Every live serving test must end with `lazy_graph_captures == 0`, 0 HTTP 5xx err
 4. `make test-vectors-qwen4` and `make test-vectors-inkling2` pass with zero unexpected regressions.
 5. `make test-quality-hard` passes for each affected model architecture.
 6. Live serving, protocol adapter, vision, and OpenCode stress E2E gates pass with `lazy_graph_captures == 0`.
-7. Repository hygiene checks pass: zero broken markdown links and zero host-local paths (`/home/`, `.t3/`, `file://`) in tracked files.
+7. Repository hygiene checks pass: zero broken markdown links and zero host-local filesystem paths or internal URI schemes in tracked files.
 
 ## Branch split for model autoresearch
 

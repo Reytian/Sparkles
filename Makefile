@@ -52,11 +52,14 @@ SERVING_OBJS := $(BUILD_DIR)/sparkles_scheduler.o $(CORE_OBJS)
 .PHONY: all server serve clean test test-serving test-cpu test-vectors test-vectors-qwen4 test-vectors-inkling2 test-quality-smoke test-quality-hard test-inkling2 test-vision test-opencode-stress test-opencode-stress-quick test-opencode-stress-rex test-opencode-stress-quick-rex test-opencode-stress-selftest rex-showcase
 
 CANONICAL_MODEL  ?= models/qwen4_recipe_b_plus_h2.q4gb10
+QWEN4_PLE_FP8    ?= models/qwen4_ple_fp8.bin
 INKLING2_MODEL   ?= models/Inkling-2-Mini
-PYTHON           ?= python3
+PYTHON           ?= $(firstword $(wildcard venv-ref/bin/python ../venvs/venv-ref/bin/python) python3)
 ARCH             ?= qwen4
 MODEL            ?=
 BASE_URL         ?= http://127.0.0.1:8000
+QWEN4_VEC_FLAGS  ?= --ple-fp8-file $(QWEN4_PLE_FP8) --kv-nvfp4 --indexer-fp8 --gdn-state-bf16
+INK2_VEC_FLAGS   ?= --dense-int8 --kv-fp8
 VECTOR_ARGS      ?=
 EVAL_ARGS        ?=
 
@@ -131,20 +134,26 @@ test-cpu: $(IMAGE_TEST_BIN) test-opencode-stress-selftest
 	$(PYTHON) tools/eval_suite.py --self-test
 	$(PYTHON) tests/test_logprob_vectors.py --self-test
 
-test-vectors:
-	$(PYTHON) tests/test_logprob_vectors.py --verify --arch $(ARCH) $(if $(MODEL),--model $(MODEL)) $(VECTOR_ARGS)
+test-vectors: $(if $(filter inkling2,$(ARCH)),$(INK2_ENGINE),$(ENGINE))
+	$(PYTHON) tests/test_logprob_vectors.py --verify --arch $(ARCH) \
+	  --model $(if $(MODEL),$(MODEL),$(if $(filter inkling2,$(ARCH)),$(INKLING2_MODEL),$(CANONICAL_MODEL))) \
+	  $(if $(VECTOR_ARGS),$(VECTOR_ARGS),--extra-args "$(if $(filter inkling2,$(ARCH)),$(INK2_VEC_FLAGS),$(QWEN4_VEC_FLAGS))")
 
-test-vectors-qwen4:
-	$(PYTHON) tests/test_logprob_vectors.py --verify --arch qwen4 $(if $(MODEL),--model $(MODEL)) $(VECTOR_ARGS)
+test-vectors-qwen4: $(ENGINE)
+	$(PYTHON) tests/test_logprob_vectors.py --verify --arch qwen4 \
+	  --model $(if $(MODEL),$(MODEL),$(CANONICAL_MODEL)) \
+	  $(if $(VECTOR_ARGS),$(VECTOR_ARGS),--extra-args "$(QWEN4_VEC_FLAGS)")
 
-test-vectors-inkling2:
-	$(PYTHON) tests/test_logprob_vectors.py --verify --arch inkling2 $(if $(MODEL),--model $(MODEL)) $(VECTOR_ARGS)
+test-vectors-inkling2: $(INK2_ENGINE)
+	$(PYTHON) tests/test_logprob_vectors.py --verify --arch inkling2 \
+	  --model $(if $(MODEL),$(MODEL),$(INKLING2_MODEL)) \
+	  $(if $(VECTOR_ARGS),$(VECTOR_ARGS),--extra-args "$(INK2_VEC_FLAGS)")
 
 test-quality-smoke:
-	$(PYTHON) tools/eval_suite.py --suite hard-smoke --base-url $(BASE_URL) --arch $(ARCH) $(EVAL_ARGS)
+	$(PYTHON) tools/eval_suite.py --suite hard-smoke --server-url $(BASE_URL) --arch $(ARCH) $(EVAL_ARGS)
 
 test-quality-hard:
-	$(PYTHON) tools/eval_suite.py --suite hard --base-url $(BASE_URL) --arch $(ARCH) $(EVAL_ARGS)
+	$(PYTHON) tools/eval_suite.py --suite hard --server-url $(BASE_URL) --arch $(ARCH) $(EVAL_ARGS)
 
 test-inkling2: $(SERVER) $(BUILD_DIR)/test_dspark_parity
 	./$(BUILD_DIR)/test_dspark_parity

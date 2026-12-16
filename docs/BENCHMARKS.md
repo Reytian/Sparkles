@@ -14,6 +14,12 @@ Sprint 10C completes the Inkling-2-Mini (`30B-A3B` looped MoE) SM121 backend wit
 | Disk prefix cache (`--kv-disk-dir`) | Cold restart (`tests/test_inkling2_serving.py`) | `1,434 ms` cold to `364 ms` warm TTFT (`3.94x`) | Exact greedy parity across cold server restart |
 | Multimodal Vision E2E | BF16 ViT and `--vision-fp8` (`tests/test_inkling2_vision_e2e.py`) | `100%` PASS | OpenAI `/v1/chat/completions`, Anthropic `/v1/messages`, prefix-cache collision safety, `640x640` chunk-split parity |
 | Build and `compute-sanitizer` | `make all build/test_dspark_parity build/test_inkling2_vision` | `0` warnings, `STACK:0 LOCAL:0`, `0` errors | `memcheck` and `synccheck` clean |
+| Offline logprob vectors | `make test-vectors-inkling2` (`--dense-int8 --kv-fp8`) | `4/4` PASS (`0.00000` max diff and KL) | Locked in `tests/test-vectors/inkling2/local-golden.vec.json` |
+| Curated `hard-smoke` gate | `--kv-fp8 --dense-int8 --dspark-nvfp4` (`c4`, greedy) | `11/12` (`91.67%`) pooled at `70.6 agg tok/s` | `3/3` MMLU-Pro, `2/3` Olympiad math, `3/3` LiveBench, `3/3` Code security (`bench/baselines/inkling2_sprint10c_hard_smoke.json`) |
+
+## Qwen4-35B-A3B (`v1.8.0`) offline vectors and `hard-smoke` baseline
+
+`make test-vectors-qwen4` passes `4/4` prompts (`0.00000` chosen and top-20 logprob diff, `0.00000` KL) against `tests/test-vectors/qwen4/local-golden.vec.json`. Live `build/sparkles_server --arch qwen4` scores `11/12` (`91.67%`) pooled on `tools/eval_suite.py --suite hard-smoke --arch qwen4 --retry-incomplete` (`3/3` MMLU-Pro, `2/3` Olympiad math, `3/3` LiveBench reasoning, `3/3` Code security, `257.3 agg tok/s`, DFlash2 `7.02` accept/round, `lazy_graph_captures = 0`), locked in `bench/baselines/qwen4_v1_8_0_hard_smoke.json`.
 
 ## Qwen4-35B-A3B (`v1.8.0`) cross-engine comparison on DGX Spark GB10
 
