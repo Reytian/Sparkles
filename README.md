@@ -194,6 +194,7 @@ make test-opencode-stress-rex
 | Runtime `.svec` activation steering and Pareto search pipeline | [`docs/SVEC_AUTORESEARCH.md`](docs/SVEC_AUTORESEARCH.md) |
 | `compute-sanitizer` v1.0 through v1.8.0 certifications | [`docs/compileiq_sanitizer_v1_audit.md`](docs/compileiq_sanitizer_v1_audit.md) |
 | Composable native Rex live telemetry boards (`tools/rex_board.py`) | [`.agents/skills/rex-live-board/SKILL.md`](.agents/skills/rex-live-board/SKILL.md) |
+| New model integration and autoresearch bootstrap skill | [`.agents/skills/sparkles-model-bootstrap/SKILL.md`](.agents/skills/sparkles-model-bootstrap/SKILL.md) |
 | Hugging Face model card | [`docs/HF_MODEL_CARD.md`](docs/HF_MODEL_CARD.md) |
 
 ---
