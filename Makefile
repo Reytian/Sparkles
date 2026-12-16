@@ -133,6 +133,7 @@ test-cpu: $(IMAGE_TEST_BIN) test-opencode-stress-selftest
 	PYTHONPATH=. $(PYTHON) tools/svec_lab/test_svec_lab.py
 	$(PYTHON) tools/eval_suite.py --self-test
 	$(PYTHON) tests/test_logprob_vectors.py --self-test
+	$(PYTHON) .agents/skills/sparkles-model-bootstrap/scripts/bootstrap_model.py --self-test
 
 test-vectors: $(if $(filter inkling2,$(ARCH)),$(INK2_ENGINE),$(ENGINE))
 	$(PYTHON) tests/test_logprob_vectors.py --verify --arch $(ARCH) \
